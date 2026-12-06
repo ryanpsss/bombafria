@@ -1,0 +1,78 @@
+<title>Bomba das Palavras</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Nunito:wght@600;800&display=swap">
+<style>
+/* palco único, escuro, legível em transmissão */
+:root{color-scheme:dark;--bg:#14213d;--panel:#1f3158;--fg:#f6f7fb;--mute:#aebbd8;--hot:#ffb000;--boom:#ff4d4d;--ok:#4be3a0}
+body{background:var(--bg);color:var(--fg);font:600 18px Nunito,system-ui,sans-serif;text-align:center}
+main{max-width:820px;margin:auto;padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:Bungee,Impact,sans-serif;font-weight:400;margin:.3em 0;text-wrap:balance}
+h1{font-size:clamp(28px,6vw,52px);color:var(--hot)}h2{font-size:clamp(24px,5vw,42px)}
+p{color:var(--mute);margin:.5em 0}
+input,button{font:800 18px Nunito,system-ui,sans-serif;border-radius:10px;border:2px solid transparent;padding:12px 18px}
+input{background:var(--panel);color:var(--fg);min-width:0;flex:1}
+button{background:var(--panel);color:var(--fg);cursor:pointer}
+button.main{background:var(--hot);color:#14213d}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0}
+ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+li{background:var(--panel);border-radius:10px;padding:8px 14px;border:2px solid transparent}
+li.turn{border-color:var(--hot);background:var(--hot);color:#14213d}
+li.out{opacity:.35;text-decoration:line-through}
+li button{padding:0 0 0 10px;background:none}
+#bomb{font-size:clamp(80px,18vw,150px);line-height:1.2}
+.live #bomb{animation:pulse .7s infinite alternate}
+@keyframes pulse{to{transform:scale(1.1) rotate(6deg)}}
+@media (prefers-reduced-motion:reduce){.live #bomb{animation:none}}
+#who{font-size:clamp(34px,8vw,72px);font-family:Bungee,Impact,sans-serif;overflow-wrap:anywhere}
+.boom{background:var(--boom)}.boom p{color:var(--fg)}
+</style>
+<main>
+<section id="setup">
+ <h1>Bomba das Palavras 💣</h1>
+ <p>Fale uma palavra do tema e passe a bomba. Quem estiver com ela na explosão perde uma vida. Ninguém sabe o tempo.</p>
+ <p>Não vale repetir palavra. A galera decide se valeu. Cada um tem 3 vidas.</p>
+ <form id="add" class="row"><input id="name" maxlength="16" placeholder="Nome do jogador" autocomplete="off" aria-label="Nome do jogador"><button>Adicionar</button></form>
+ <ul id="list"></ul>
+ <div class="row"><button class="main" id="start" disabled>Começar partida</button></div>
+ <p>Para o som sair na call, ative o áudio na transmissão.</p>
+</section>
+<section id="game" hidden>
+ <p id="rule"></p>
+ <h2 id="theme"></h2>
+ <div id="bomb">💣</div>
+ <div id="who" aria-live="polite"></div>
+ <p id="msg"></p>
+ <div class="row"><button class="main" id="go"></button><button id="swap">Trocar tema</button><button id="quit">Voltar ao início</button></div>
+ <ul id="score"></ul>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const THEMES=["Comidas de festa junina","Animais","Marcas famosas","Times de futebol","Cidades do Brasil","Coisas que tem na escola","Frutas","Filmes","Desenhos animados","Personagens de games","Coisas que tem no banheiro","Profissões","Países","Cantores ou bandas","Coisas geladas","Super-heróis e vilões","Apps de celular","Coisas redondas","Comidas que vão no pão","Coisas que se leva pra praia","Nomes bíblicos","Instrumentos musicais","Coisas que fazem barulho","Partes do corpo","Carros","Doces","Coisas da cozinha","Séries"];
+const RULES=["Rodada normal","Rodada normal","Rodada normal","Só vale falar cantando 🎤","Fale com voz de narrador de futebol ⚽","Palavra + um som de animal 🐔","Não pode rir, senão fala outra 😐","Fale sussurrando 🤫"];
+let players=[],turn=0,state="ready",left=0,last=0,beep=0,deck=[],audio;
+function tone(f,d,type="square",v=.08){try{audio=audio||new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(v,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+d)}catch(e){}}
+function item(text,cls){const li=document.createElement("li");li.textContent=text;if(cls)li.className=cls;return li}
+function drawList(){$("list").replaceChildren(...players.map((p,i)=>{const li=item(p.name),b=document.createElement("button");b.textContent="✕";b.setAttribute("aria-label","Remover "+p.name);b.onclick=()=>{players.splice(i,1);drawList()};li.append(b);return li}));$("start").disabled=players.length<2}
+$("add").onsubmit=e=>{e.preventDefault();const n=$("name").value.trim();if(n&&players.length<12){players.push({name:n,lives:3});drawList()}$("name").value="";$("name").focus()};
+function alive(){return players.filter(p=>p.lives>0)}
+function next(){do turn=(turn+1)%players.length;while(!players[turn].lives)}
+function newTheme(){if(!deck.length)deck=[...THEMES].sort(()=>Math.random()-.5);$("theme").textContent="Tema: "+deck.pop()}
+function draw(){$("who").textContent=players[turn].name;$("score").replaceChildren(...players.map((p,i)=>item(p.name+" "+("❤️".repeat(p.lives)||"💀"),!p.lives?"out":i===turn?"turn":"")))}
+function ready(){state="ready";document.body.className="";$("bomb").textContent="💣";newTheme();$("rule").textContent=RULES[Math.random()*RULES.length|0];$("msg").textContent="começa com a bomba. Aperte Espaço para acender.";$("go").textContent="Acender o pavio";$("swap").hidden=false;draw()}
+function boom(){state="boom";document.body.className="boom";$("bomb").textContent="💥";players[turn].lives--;tone(70,1.2,"sawtooth",.3);draw();const a=alive();
+ if(a.length===1){state="end";$("who").textContent="🏆 "+a[0].name;$("msg").textContent="venceu a partida!";$("go").textContent="Jogar de novo"}
+ else{$("msg").textContent=players[turn].lives?"explodiu! Perdeu uma vida.":"explodiu e está fora! 💀";$("go").textContent="Próxima rodada"}}
+function action(){
+ if(state==="ready"){state="live";left=20000+Math.random()*35000;last=performance.now();beep=0;document.body.className="live";$("swap").hidden=true;$("msg").textContent="Falou a palavra? Aperte Espaço para passar.";$("go").textContent="Passar a bomba";tone(600,.15)}
+ else if(state==="live"){next();draw();tone(880,.08)}
+ else if(state==="boom"){if(!players[turn].lives)next();ready()}
+ else if(state==="end")begin()}
+function begin(){players.forEach(p=>p.lives=3);turn=Math.random()*players.length|0;$("setup").hidden=true;$("game").hidden=false;ready()}
+setInterval(()=>{if(state!=="live")return;const now=performance.now(),d=now-last;last=now;left-=d;beep+=d;if(left<=0)boom();else if(beep>=900){beep=0;tone(300,.05)}},100);
+$("start").onclick=begin;$("go").onclick=action;$("swap").onclick=newTheme;
+$("quit").onclick=()=>{state="ready";document.body.className="";$("game").hidden=true;$("setup").hidden=false};
+document.addEventListener("keydown",e=>{if(e.code!=="Space"||$("game").hidden)return;e.preventDefault();if(!e.repeat)action()});
+document.addEventListener("keyup",e=>{if(e.code==="Space"&&!$("game").hidden)e.preventDefault()});
+</script>
